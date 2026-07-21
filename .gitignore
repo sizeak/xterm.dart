@@ -80,3 +80,5 @@ example/lib/debug.dart
 coverage/
 
 example2/
+# Golden-test failure artifacts (regenerated on each run)
+test/**/failures/
