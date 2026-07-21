@@ -153,6 +153,15 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
 
   var _stickToBottom = true;
 
+  /// The lines buffer and its trim counter
+  /// ([IndexAwareCircularBuffer.absoluteStartIndex]) as of the last layout.
+  /// Used to keep a scrolled-up viewport anchored to its content as old lines
+  /// are trimmed off the top of the scrollback. Tracking the buffer identity
+  /// lets us re-baseline (rather than compute a bogus trim delta) whenever the
+  /// active buffer changes — a terminal swap or a main↔alternate-screen switch.
+  Object? _lastLines;
+  int _lastAbsoluteStart = 0;
+
   void _onScroll() {
     _stickToBottom = _scrollOffset >= _maxScrollExtent;
     markNeedsLayout();
@@ -212,8 +221,29 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
 
     _updateScrollOffset();
 
-    if (_stickToBottom) {
+    final lines = _terminal.buffer.lines;
+    final absoluteStart = lines.absoluteStartIndex;
+    // Only trust the delta when it's the same buffer as last layout; on a buffer
+    // switch (or the first layout) re-baseline so we don't anchor on a bogus
+    // trim count.
+    final trimmed =
+        identical(lines, _lastLines) ? absoluteStart - _lastAbsoluteStart : 0;
+    _lastLines = lines;
+    _lastAbsoluteStart = absoluteStart;
+
+    if (_stickToBottom && _offset.userScrollDirection == ScrollDirection.idle) {
+      // Follow new output only when the user isn't actively scrolling — a live
+      // fling/drag must not be yanked back to the bottom by streamed output.
       _offset.correctBy(_maxScrollExtent - _scrollOffset);
+    } else if (trimmed > 0) {
+      // The scrollback overflowed and dropped `trimmed` lines off the top.
+      // Shift the viewport up by that height so the content the user is reading
+      // stays put instead of drifting toward the bottom as lines are trimmed.
+      final target =
+          (_scrollOffset - trimmed * lineHeight).clamp(0.0, _maxScrollExtent);
+      if (target != _scrollOffset) {
+        _offset.correctBy(target - _scrollOffset);
+      }
     }
   }
 

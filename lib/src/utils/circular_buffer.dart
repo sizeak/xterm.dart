@@ -64,6 +64,14 @@ class IndexAwareCircularBuffer<T extends IndexedItem> {
     return _array.length;
   }
 
+  /// The total number of elements that have been dropped from the front of the
+  /// buffer over its lifetime due to overflow trimming. Monotonically
+  /// increasing. Used to keep a scrolled-up viewport anchored to its content
+  /// as old lines are trimmed away.
+  int get absoluteStartIndex {
+    return _absoluteStartIndex;
+  }
+
   /// Sets the number of elements that can be stored in the list. This operation
   /// is relatively expensive, as it requires the backing array to be
   /// reallocated.

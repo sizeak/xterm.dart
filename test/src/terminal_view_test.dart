@@ -420,6 +420,97 @@ void main() {
     });
   });
 
+  group('TerminalView scrollback anchoring', () {
+    // The `line N` number shown at the top of the viewport. Deriving the cell
+    // height from the offset↔row mapping (maxScrollExtent over the scrollback
+    // row count) keeps this independent of font metrics / test surface size.
+    int topVisibleLineNumber(Terminal terminal, ScrollController controller) {
+      final position = controller.position;
+      final scrollbackRows = terminal.buffer.lines.length - terminal.viewHeight;
+      final cellHeight = position.maxScrollExtent / scrollbackRows;
+      final topRow = (position.pixels / cellHeight).round();
+      final text = terminal.buffer.lines[topRow].toString();
+      return int.parse(RegExp(r'\d+').firstMatch(text)!.group(0)!);
+    }
+
+    testWidgets(
+        'a scrolled-up viewport stays anchored to its content when the '
+        'scrollback overflows and trims', (tester) async {
+      final terminal = Terminal(maxLines: 200);
+      final controller = ScrollController();
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: TerminalView(terminal, scrollController: controller),
+        ),
+      ));
+
+      // Fill well past maxLines so the buffer is full and scrolling back is
+      // possible. Each line is uniquely identifiable.
+      for (var i = 0; i < 400; i++) {
+        terminal.write('line $i\r\n');
+      }
+      await tester.pump();
+
+      // Scroll up into the middle of the scrollback (off the bottom).
+      controller.jumpTo(controller.position.maxScrollExtent / 2);
+      await tester.pump();
+
+      final before = topVisibleLineNumber(terminal, controller);
+
+      // Stream more output, trimming ~30 lines off the top of the scrollback.
+      // The anchored line is in the middle, so it survives the trim.
+      for (var i = 400; i < 430; i++) {
+        terminal.write('line $i\r\n');
+      }
+      await tester.pump();
+
+      final after = topVisibleLineNumber(terminal, controller);
+
+      // Without the fix the offset stays fixed while content trims, so the
+      // viewport drifts toward the bottom by ~30 lines and a much later line
+      // shows at the top. With the fix the same line stays put (±1 for pixel
+      // rounding).
+      expect((after - before).abs(), lessThanOrEqualTo(1),
+          reason: 'viewport drifted from line $before to line $after '
+              'instead of staying anchored');
+    });
+
+    testWidgets('still follows new output when parked at the bottom',
+        (tester) async {
+      final terminal = Terminal(maxLines: 200);
+      final controller = ScrollController();
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: TerminalView(terminal, scrollController: controller),
+        ),
+      ));
+
+      for (var i = 0; i < 400; i++) {
+        terminal.write('line $i\r\n');
+      }
+      await tester.pump();
+
+      // Parked at the bottom: the offset tracks the growing content.
+      expect(controller.position.pixels, controller.position.maxScrollExtent);
+
+      terminal.write('line 400\r\n');
+      await tester.pump();
+
+      expect(controller.position.pixels, controller.position.maxScrollExtent);
+    });
+
+    // NOTE: the other half of the fix — not re-sticking to the bottom while the
+    // user is actively scrolling (`userScrollDirection != idle`) — guards a
+    // sub-frame race during a fling that streamed output can re-pin. It can't
+    // be reproduced with WidgetTester's discrete pumps (an overscroll drag at
+    // the bottom registers no direction, and any real movement unsticks the
+    // bottom), so it's verified manually on-device. The "still follows" test
+    // above is the regression guard that the idle-gate doesn't over-suppress
+    // normal auto-follow.
+  });
+
   group('TerminalView.simulateScroll', () {
     testWidgets('works', (tester) async {
       final terminalOutput = <String>[];

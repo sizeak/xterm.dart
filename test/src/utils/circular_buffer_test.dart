@@ -367,5 +367,26 @@ void main() {
       expect(item2.attached, false);
       expect(item3.index, 0);
     });
+
+    test('absoluteStartIndex counts elements dropped off the front on overflow',
+        () {
+      final cl = IndexAwareCircularBuffer<IndexedValue<int>>(3);
+
+      // Nothing dropped while the buffer is still filling.
+      expect(cl.absoluteStartIndex, 0);
+      cl.pushAll([IndexedValue(0), IndexedValue(1), IndexedValue(2)]);
+      expect(cl.absoluteStartIndex, 0);
+
+      // Each overflowing push drops one element off the front.
+      cl.push(IndexedValue(3));
+      expect(cl.absoluteStartIndex, 1);
+      cl.push(IndexedValue(4));
+      expect(cl.absoluteStartIndex, 2);
+
+      // Inserting into a full buffer also drops one off the front (this is the
+      // path the terminal uses when appending a line to a full scrollback).
+      cl.insert(1, IndexedValue(5));
+      expect(cl.absoluteStartIndex, 3);
+    });
   });
 }
