@@ -5,21 +5,23 @@ enum TerminalMouseButton {
 
   right(id: 2),
 
-  wheelUp(id: 64 + 4, isWheel: true),
+  wheelUp(id: 64, isWheel: true),
 
-  wheelDown(id: 64 + 5, isWheel: true),
+  wheelDown(id: 65, isWheel: true),
 
-  wheelLeft(id: 64 + 6, isWheel: true),
+  wheelLeft(id: 66, isWheel: true),
 
-  wheelRight(id: 64 + 7, isWheel: true),
+  wheelRight(id: 67, isWheel: true),
   ;
 
   /// The id that is used to report a button press or release to the terminal.
   ///
-  /// Mouse wheel up / down use button IDs 4 = 0100 (binary) and 5 = 0101 (binary).
-  /// The bits three and four of the button are transposed by 64 and 128
-  /// respectively, when reporting the id of the button and have have to be
-  /// adjusted correspondingly.
+  /// In the X11 mouse protocol the low two bits select the button (0=left,
+  /// 1=middle, 2=right, 3=release) and higher bits are flags: +4 Shift, +8 Meta,
+  /// +16 Control, +32 motion, +64 wheel. So a mouse-wheel event is `64 | n`
+  /// (wheel up = 64, down = 65, left = 66, right = 67) — NOT `64 + 4`, which
+  /// would set the Shift modifier and make receivers (e.g. tmux) treat it as
+  /// `S-WheelUp` and ignore it.
   final int id;
 
   /// Whether this button is a mouse wheel button.
