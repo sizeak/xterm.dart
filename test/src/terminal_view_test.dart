@@ -540,4 +540,49 @@ void main() {
       expect(terminalOutput.join(), isEmpty);
     });
   });
+
+  group('TerminalView scroll mouse reporting', () {
+    // The row from the last SGR mouse report, 1-based as the protocol sends it.
+    int? reportedRow(List<String> output) {
+      final match =
+          RegExp(r'\x1B\[<\d+;(\d+);(\d+)M').allMatches(output.join()).lastOrNull;
+      return match == null ? null : int.parse(match.group(2)!);
+    }
+
+    testWidgets(
+        'reports the cell under the pointer, not one offset by the chrome '
+        'above the terminal', (tester) async {
+      final terminalOutput = <String>[];
+      final terminal = Terminal(onOutput: terminalOutput.add);
+      terminal.useAltBuffer();
+      // SGR mouse reporting, so wheel reports carry cell coordinates. This is
+      // what a `tmux attach` (which sets `mouse on`) turns on.
+      terminal.write('\x1B[?1006h\x1B[?1000h');
+
+      // Chrome above the terminal makes global and local coordinates differ, as
+      // an app bar / status bar does in a real app.
+      await tester.pumpWidget(MaterialApp(
+        home: Column(
+          children: [
+            const SizedBox(height: 200),
+            Expanded(child: TerminalView(terminal, autofocus: true)),
+          ],
+        ),
+      ));
+
+      // Drag starting on the terminal's very first row.
+      final view = tester.getRect(find.byType(TerminalView));
+      await tester.dragFrom(
+        view.topLeft + const Offset(4, 2),
+        const Offset(0, -100),
+      );
+      await tester.pump();
+
+      final row = reportedRow(terminalOutput);
+      expect(row, isNotNull, reason: 'the drag should report wheel events');
+      // The pointer is on the top row, so the report must name it. Feeding the
+      // global position instead would add 200px worth of cells (>10 rows).
+      expect(row, lessThanOrEqualTo(2));
+    });
+  });
 }

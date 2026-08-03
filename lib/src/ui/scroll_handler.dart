@@ -118,11 +118,17 @@ class _TerminalScrollGestureHandlerState
     }
 
     return Listener(
+      // `localPosition`, not `position`: the reported cell is resolved by
+      // [getCellOffset], which expects an offset local to the terminal's render
+      // box. A global position adds whatever chrome sits above the terminal
+      // (app bars, status bars), so the mouse row sent to the application is
+      // too high by that many cells — and clamps onto the last row, which for a
+      // tmux client is its status line, where wheel events do not scroll a pane.
       onPointerSignal: (event) {
-        lastPointerPosition = event.position;
+        lastPointerPosition = event.localPosition;
       },
       onPointerDown: (event) {
-        lastPointerPosition = event.position;
+        lastPointerPosition = event.localPosition;
       },
       child: InfiniteScrollView(
         onScroll: _onScroll,
