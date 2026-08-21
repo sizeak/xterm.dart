@@ -119,4 +119,39 @@ void main() {
       expect(anchor.attached, false);
     });
   });
+
+  group('BufferLine.eraseRange()', () {
+    test('erasing an empty range at the start of the line does not throw', () {
+      // The wide-char fixup looked at `end - 1` before checking that `end`
+      // was in range, so an empty range at index 0 indexed cell -1.
+      final line = BufferLine(10);
+      expect(() => line.eraseRange(0, 0, CursorStyle.empty), returnsNormally);
+    });
+
+    test('EL 1 with the cursor at column 0 does not throw', () {
+      // The real-world trigger: `CSI 1 K` (erase from line start to the
+      // cursor, inclusive) reaches eraseRange(0, cursorX) with cursorX 0.
+      // Emitted by agent TUIs that repaint a line from column 0.
+      final terminal = Terminal();
+      expect(() => terminal.write('\x1b[1K'), returnsNormally);
+    });
+
+    test('DCH with the cursor parked past the last column does not throw', () {
+      // The cursor stops at viewWidth awaiting a wrap, so a program that fills
+      // a line and then deletes characters arrives here.
+      final terminal = Terminal();
+      terminal.resize(80, 24);
+      terminal.write('x' * 80);
+      expect(() => terminal.write('\x1b[P'), returnsNormally);
+      expect(() => terminal.write('\x1b[3P'), returnsNormally);
+      expect(terminal.buffer.lines[0].getText(), 'x' * 80);
+    });
+
+    test('EL 1 at column 0 still erases nothing to its left', () {
+      final terminal = Terminal();
+      terminal.write('Hello\r');
+      terminal.write('\x1b[1K');
+      expect(terminal.buffer.lines[0].getText().trimRight(), 'Hello');
+    });
+  });
 }

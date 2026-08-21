@@ -359,6 +359,12 @@ class Buffer {
   void deleteChars(int count) {
     final start = _cursorX.clamp(0, viewWidth);
     count = min(count, viewWidth - start);
+    // Nothing to delete: the cursor is parked past the last column (it stops
+    // there awaiting a wrap, so any DCH after a full line lands here) and the
+    // clamp above has taken the count to zero. removeCells' contract is that
+    // `start` indexes a real cell, so handing it the parked column trips its
+    // assert — a debug-build crash out of Terminal.write for a no-op.
+    if (count <= 0) return;
     currentLine.removeCells(start, count, terminal.cursor);
   }
 

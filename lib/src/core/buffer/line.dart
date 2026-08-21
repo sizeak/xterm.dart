@@ -140,8 +140,11 @@ class BufferLine with IndexedItem {
       eraseCell(start - 1, style);
     }
 
-    // reset cell one to the right if end is second cell of a wide char
-    if (end < _length && getWidth(end - 1) == 2) {
+    // reset cell one to the right if end is second cell of a wide char.
+    // `end > 0` first: an empty range at the start of the line (EL 1 with the
+    // cursor at column 0, which agent TUIs emit when repainting a line) would
+    // otherwise read cell -1 and throw out of Terminal.write.
+    if (end > 0 && end < _length && getWidth(end - 1) == 2) {
       eraseCell(end - 1, style);
     }
 
